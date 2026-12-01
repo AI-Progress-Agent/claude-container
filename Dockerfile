@@ -78,6 +78,14 @@ RUN dir=/usr/local/share/gh-stack \
  && chmod 0755 "$dir/gh-stack" \
  && echo "$GH_STACK_VERSION" > "$dir/version"
 
+# gwscli, Google's own Workspace CLI, for Gmail, Calendar, Drive and the rest.
+# Google publishes only its newest build, at one URL per platform, with no
+# digest to check against. So each rebuild takes the newest. The image holds
+# no login: a repo hands one over in docker/cc.local, as the README shows.
+RUN curl -fsSL -o /usr/local/bin/gwscli \
+      https://dl.google.com/workspace-cli/linux_arm64/gwscli \
+ && chmod 0755 /usr/local/bin/gwscli
+
 # Claude Code, as the one binary the native installer would fetch, checked
 # against the digest in its release's manifest. The installer itself puts
 # claude in a home directory, which this image does not have. Left empty,
