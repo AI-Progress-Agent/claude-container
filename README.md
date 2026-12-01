@@ -995,6 +995,31 @@ services:
       - GOOGLE_WORKSPACE_CLI_CREDENTIALS_FILE=${HOST_HOME}/.config/gws/credentials.json
 ```
 
+The image has `gwscli`, Google's own Workspace CLI, but not its login. On the
+Mac, `gwscli` keeps its login in plain files rather than the keychain. On
+Linux, it reads them from `~/.config/gwscli`. This example hands them over:
+
+```bash
+# gwscli keeps its login in three files. Pack them into one value, and have
+# local_setup unpack them inside, readable by this user only. Without the
+# COPYFILE_DISABLE and --no-xattrs, macOS tar packs each file's extended
+# attributes, and Linux tar unpacks them as ._ files.
+gwscli_dir="$HOME/Library/Application Support/gwscli"
+GWSCLI_LOGIN=$(COPYFILE_DISABLE=1 tar --no-xattrs -C "$gwscli_dir" -cz client_credentials.json config.json token.json 2>/dev/null | base64 || true)
+export GWSCLI_LOGIN
+if [ -z "$GWSCLI_LOGIN" ]; then
+  echo "docker/cc: gwscli has no login on this machine, so gwscli will fail inside" >&2
+fi
+local_setup="$local_setup"'; [ -z "$GWSCLI_LOGIN" ] || (umask 077 \
+    && mkdir -p "$HOME/.config/gwscli" \
+    && printf %s "$GWSCLI_LOGIN" | base64 -d | tar -xz -C "$HOME/.config/gwscli"); \
+  unset GWSCLI_LOGIN'
+```
+
+Add `- GWSCLI_LOGIN` under `environment:` in `compose.local.yaml`. Each copy
+renews its own access token, so the Mac and the container never write the
+same file.
+
 Keep these rules for a secret:
 
 - Write it to a path inside the container, not a mount, so it never lands on
