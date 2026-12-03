@@ -8,10 +8,8 @@ the watcher moves each one aside.
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import random
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from launcher import git
@@ -66,13 +64,12 @@ def refuse_git_pointers(draft: Draft) -> None:
         )
 
 
-def block_git_pointers(scope: PointerScope, notify: Callable[[str], None]) -> list[str]:
+def block_git_pointers(scope: PointerScope) -> list[str]:
     """Moves aside each path that _find_git_pointers finds, so git on the Mac stops reading it.
 
     The new name is <path>.cc-blocked. When that is taken, a number goes
     after it. A folder's HEAD moves aside too, or git would take the moved
-    folder for a bare repo. Each move goes to notify as a Notification
-    event's JSON. Returns each moved path.
+    folder for a bare repo. Returns each moved path.
     """
     blocked: list[str] = []
     for path in _find_git_pointers(scope, Disk()):
@@ -83,7 +80,6 @@ def block_git_pointers(scope: PointerScope, notify: Callable[[str], None]) -> li
             with contextlib.suppress(OSError):
                 os.rename(f"{to}/HEAD", f"{to}/HEAD.cc-blocked")
         blocked.append(path)
-        notify(blocked_event(scope.repo, path))
     return blocked
 
 
@@ -100,16 +96,6 @@ def move_aside(path: str) -> str | None:
     except OSError:
         return None
     return to
-
-
-def blocked_event(repo: str, path: str) -> str:
-    """The Notification event's JSON that tells notify_host the watcher moved path aside."""
-    message = (
-        f"docker/cc blocked {path}: it could lead git on the Mac to hooks or a config "
-        "written inside"
-    )
-    event = {"hook_event_name": "Notification", "cwd": repo, "message": message}
-    return json.dumps(event) + "\n"
 
 
 def _find_git_pointers(scope: PointerScope, disk: Disk) -> list[str]:

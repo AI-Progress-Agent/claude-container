@@ -47,18 +47,6 @@ RUN mkdir -p /opt/homebrew/bin \
  && git config --system url."https://github.com/".insteadOf "git@github.com:" \
  && git config --system --add safe.directory '*'
 
-# The host's Stop and Notification hooks call cc-notify.mjs, which posts a
-# macOS notification. There is no macOS here, so it drains its input and
-# does nothing.
-RUN printf '#!/bin/sh\ncat >/dev/null\n' > /usr/local/bin/cc-notify.mjs \
- && chmod 0755 /usr/local/bin/cc-notify.mjs
-# Instead, managed settings add Stop and Notification hooks. Each one hands
-# its event to the launcher on the host. The launcher then runs the host's
-# notifier. These hooks exist only in the image. Claude runs them alongside
-# the host's own hooks.
-COPY image/cc-forward-notify /usr/local/bin/
-COPY image/managed-settings.json /etc/claude-code/
-
 # The helpers the build and a repo's thin layer run: release-before picks a
 # version, and add-user makes the host's user.
 COPY image/release-before image/add-user /usr/local/libexec/claude-container/

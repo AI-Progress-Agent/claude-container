@@ -17,9 +17,9 @@ from launcher.compose import (
     dev_override_path,
     dev_override_text,
 )
-from launcher.environment import compose_env, gh_token, timezone, tmp_dir
+from launcher.environment import compose_env, gh_token, timezone
 from launcher.execute import exec_compose, execute, refuse_mac_write
-from launcher.local import LocalError, LocalHelper
+from launcher.local import LocalError, load_local_overrides
 from launcher.output import refuse, say
 from launcher.plan import Host, plan_run
 from launcher.settings import SettingsError, load_settings
@@ -93,11 +93,10 @@ def main(argv: list[str] | None = None) -> int:
 
     cc_local = f"{docker_dir}/cc.local"
     try:
-        helper, local = LocalHelper.start(
+        local = load_local_overrides(
             KIT,
             cc_local if os.path.isfile(cc_local) else None,
             repo=repo,
-            log=f"{tmp_dir()}/cc-notify.log",
             nested_clones=settings.nested_clones,
             args=args,
             env=os.environ,
@@ -123,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
             args=tuple(args),
         )
     )
-    execute(plan, compose, helper)
+    execute(plan, compose)
 
 
 def _build_dev_base(dev: str | None) -> None:

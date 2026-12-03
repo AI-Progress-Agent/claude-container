@@ -37,14 +37,13 @@ a .git. A folder the launcher could not guard at start stays where it is.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
 
 from launcher import git
 from launcher.draft import Draft, Refused
 from launcher.gitdirs import guarded_worktrees
 from launcher.output import refusal
 from launcher.paths import absolute_path, first_link, nearest_is_dir, outermost
-from launcher.pointers import PointerScope, blocked_event, move_aside
+from launcher.pointers import PointerScope, move_aside
 from launcher.reach import Place, Reach
 
 
@@ -82,7 +81,7 @@ def collect_hooks_paths(draft: Draft) -> None:
         reach.guard(draft, places[folder])
 
 
-def block_hooks_folders(scope: PointerScope, notify: Callable[[str], None]) -> list[str]:
+def block_hooks_folders(scope: PointerScope) -> list[str]:
     """Moves aside each hooks folder inside a writable mount that has no read-only mount.
 
     The worktrees are those of each guarded git folder now, not at start. A
@@ -94,8 +93,7 @@ def block_hooks_folders(scope: PointerScope, notify: Callable[[str], None]) -> l
     worktree's .git file moves aside. Git on the Mac then no longer takes the
     folder for a worktree. A .git folder never moves.
 
-    Each move goes to notify, as block_git_pointers sends it. Returns each
-    moved path.
+    Returns each moved path.
     """
     worktrees = guarded_worktrees(list(scope.guarded_git_dirs))
     blocked: list[str] = []
@@ -114,7 +112,6 @@ def block_hooks_folders(scope: PointerScope, notify: Callable[[str], None]) -> l
             path = first_link(folder, scope.reach.real_roots) or _git_file(worktree)
         if path is not None and move_aside(path) is not None:
             blocked.append(path)
-            notify(blocked_event(scope.repo, path))
     return blocked
 
 
