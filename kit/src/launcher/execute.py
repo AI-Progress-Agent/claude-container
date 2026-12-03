@@ -5,19 +5,17 @@ from __future__ import annotations
 import os
 import signal
 import sys
-import tempfile
 from collections.abc import Mapping
 from typing import NoReturn
 
 from launcher.environment import tmp_dir
 from launcher.flags import FlagSet
-from launcher.local import LocalHelper
 from launcher.output import refusal, refuse, say
 from launcher.plan import RunPlan
 from launcher.watcher import WATCHER_SIGNALS, Watcher
 
 
-def execute(plan: RunPlan, compose: list[str], helper: LocalHelper) -> NoReturn:
+def execute(plan: RunPlan, compose: list[str]) -> NoReturn:
     """Makes what the plan needs on the Mac, starts the watcher, then runs the container.
 
     It refuses before it makes anything when the plan holds a refusal.
@@ -54,14 +52,11 @@ def execute(plan: RunPlan, compose: list[str], helper: LocalHelper) -> NoReturn:
                     "Move the repo to a writable disk, or give each file to your user with chown.",
                 )
             )
-        notify_dir = tempfile.mkdtemp(prefix="cc-notify.", dir=tmp_dir())
         _start_watcher(
             Watcher(
                 launcher_pid=os.getpid(),
-                notify_dir=notify_dir,
                 scope=plan.pointers,
                 flags=flags,
-                helper=helper,
                 host_git_guard=plan.host_git_guard,
             )
         )
@@ -75,8 +70,6 @@ def execute(plan: RunPlan, compose: list[str], helper: LocalHelper) -> NoReturn:
         "run",
         "--rm",
         *(arg for mount in plan.mounts for arg in ("-v", mount.arg)),
-        "-v",
-        f"{notify_dir}:/run/cc-notify",
         "claude",
         *plan.command,
     ]

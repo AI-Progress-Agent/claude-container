@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -41,10 +40,8 @@ from typing import IO, cast
 KIT = Path(__file__).resolve().parents[1]
 ROOT = KIT.parent
 STUB = ROOT / "stub" / "cc"
-FORWARD = ROOT / "image" / "cc-forward-notify"
 BASE_IMAGE = "ghcr.io/ai-progress-agent/claude-container:v1.2.3@sha256:0123abcd"
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
-NOTIFY_TARGET = "/run/cc-notify"
 
 # What .dockerignore keeps out of the image's copy of kit/.
 NOT_IN_IMAGE = (".venv", "tests", "__pycache__", ".pytest_cache", ".ruff_cache")
@@ -137,11 +134,7 @@ def compose_run(args):
     hook = fake / "run-hook"
     if not hook.exists():
         return 0
-    notify = ""
-    for flag, arg in zip(args, args[1:]):
-        if flag == "-v" and arg.endswith(":/run/cc-notify"):
-            notify = arg.removesuffix(":/run/cc-notify")
-    env = {**os.environ, "NOTIFY_DIR": notify, "DOCKER_PID": str(os.getpid())}
+    env = {**os.environ, "DOCKER_PID": str(os.getpid())}
     return subprocess.run([str(hook)], env=env, check=False).returncode
 
 
@@ -307,10 +300,6 @@ class Container:
     def program(self) -> list[str]:
         """The program, claude or bash, and its arguments."""
         return self.command[3:]
-
-    @property
-    def notify_dir(self) -> Path:
-        return Path(self.mount_at(NOTIFY_TARGET).source)
 
     def mount_at(self, target: str | Path) -> Mount:
         found = [m for m in self.mounts if m.target == str(target)]
@@ -519,8 +508,7 @@ class Kit:
     def on_run(self, script: str) -> None:
         """Runs the bash script in place of the container.
 
-        It gets NOTIFY_DIR, the folder mounted at /run/cc-notify, and
-        DOCKER_PID, the process that took over the launcher's.
+        It gets DOCKER_PID, the process that took over the launcher's.
         """
         self._write_script(self.fake / "run-hook", script)
 
@@ -683,20 +671,6 @@ def hooks_mounts(container: Container, kit: Kit, *roots: Path) -> list[str]:
         and ".git" not in Path(m.target).parts
         and any(_is_under(m.target, str(r)) for r in roots)
     )
-
-
-def send_event(event: str) -> str:
-    """Run-hook text that sends event as the image's hooks do.
-
-    It waits until the watcher has taken the event from the notify folder.
-    """
-    return f"""
-printf '%s' {shlex.quote(event)} | CC_NOTIFY_DIR="$NOTIFY_DIR" sh '{FORWARD}'
-for _ in $(seq 50); do
-  [ -n "$(ls "$NOTIFY_DIR")" ] || break
-  sleep 0.1
-done
-"""
 
 
 def ignores_case(folder: Path) -> bool:

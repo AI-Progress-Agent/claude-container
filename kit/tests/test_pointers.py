@@ -8,7 +8,6 @@ During a session, the watcher moves each one aside.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -183,13 +182,10 @@ def test_commondir_naming_another_repo(kit: Kit) -> None:
 # During a session, the watcher moves each one aside.
 
 
-def test_session_moves_each_one_aside_and_tells_notify_host(kit: Kit) -> None:
+def test_session_moves_each_one_aside(kit: Kit) -> None:
     repo = kit.main_clone()
-    # A path can hold a tab, a quote or a backslash, and the event is JSON.
+    # A path can hold a tab, a quote or a backslash.
     odd = repo / 'odd\t"name\\'
-    kit.cc_local(
-        repo, f'notify_host() {{ cat >>"{kit.work / "heard"}"; echo >>"{kit.work / "heard"}"; }}\n'
-    )
     kit.on_run(f"""
 git init -q {repo}/vendor/dep
 git init -q --bare {repo}/vendor/dep/.git/modules/sub
@@ -206,12 +202,6 @@ git init -q {repo}/x.cc-blocked/dep
     assert (repo / "vendor/dep/.git.cc-blocked/HEAD.cc-blocked").is_file()
     assert (odd / "HEAD.cc-blocked").is_file()
     assert (repo / "x.cc-blocked/dep/.git.cc-blocked").is_dir()
-    events = [json.loads(line) for line in (kit.work / "heard").read_text().splitlines() if line]
-    assert sorted(e["message"] for e in events) == sorted(
-        f"docker/cc blocked {p}: it could lead git on the Mac to hooks or a config written inside"
-        for p in moved
-    )
-    assert {(e["hook_event_name"], e["cwd"]) for e in events} == {("Notification", str(repo))}
 
     # A submodule's git folder in a moved .git can still be opened, so the
     # next start finds it.

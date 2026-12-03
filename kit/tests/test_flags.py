@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
-from harness import Kit, send_event
+from harness import Kit
 
 MAIN_FLAGGED = [
     "Main-Clone/.claude/worktrees/agent/.git",
@@ -220,8 +219,9 @@ def test_a_term_to_the_watcher_waits_for_compose_then_ends_the_session(kit: Kit)
     repo = kit.main_clone()
     after_term = kit.work / "after-term"
     termed = kit.work / "termed"
-    # The watcher has set its traps once it takes an event.
-    kit.on_run(f"""{send_event("{}")}
+    # The watcher blocks TERM until it has set its traps, so a TERM sent
+    # sooner waits for them.
+    kit.on_run(f"""
 pgrep -P "$DOCKER_PID" >'{kit.work / "children"}' || true
 while read -r pid; do
   [ "$pid" = $$ ] || {{ kill -TERM "$pid"; echo "$pid" >>'{termed}'; }}
@@ -235,8 +235,7 @@ git init -q '{repo}/late'
     assert run.returncode == 0, run.stderr
     assert termed.exists(), "no watcher took the TERM"
     assert kit.rel(after_term.read_text().splitlines()) == MAIN_FLAGGED
-    # Then it runs the last search, clears the flags and removes its folder.
+    # Then it runs the last search and clears the flags.
     assert (repo / "late/.git.cc-blocked").is_dir()
     assert f"  {repo / 'late/.git'}" in run.lines()
     assert kit.flagged() == []
-    assert not Path(run.container.notify_dir).exists()

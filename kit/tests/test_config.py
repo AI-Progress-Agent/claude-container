@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
-from harness import BASE_IMAGE, KIT, Container, Kit, Mount
+from harness import BASE_IMAGE, KIT, Kit
 
 
 def test_project_is_named_after_the_main_clone_in_lower_case(kit: Kit) -> None:
@@ -363,11 +363,7 @@ def test_cc_local_exports_reach_compose_but_not_the_launchers_git(kit: Kit) -> N
     run = kit.run(repo)
     assert run.returncode == 0, run.stderr
     assert run.container.env["GIT_DIR"] == "/nowhere"
-
-    def mounts(container: Container) -> list[Mount]:
-        return [m for m in container.mounts if m.source != str(container.notify_dir)]
-
-    assert mounts(run.container) == mounts(plain.container)
+    assert run.container.mounts == plain.container.mounts
 
 
 def test_cc_local_exports_and_setup_and_arguments(kit: Kit) -> None:

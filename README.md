@@ -427,53 +427,6 @@ The launcher reaches the Mac through `host.docker.internal`, which Docker
 Desktop provides. If the name does not resolve, it warns at start and leaves
 `AGENT_BROWSER_CDP` unset.
 
-### Notifications
-
-When Claude waits for you or finishes a turn inside, your Mac's notifier runs
-on the Mac. The image's managed settings, in
-`/etc/claude-code/managed-settings.json`, add `Stop` and `Notification`
-hooks. Each hook writes the event's JSON as a file into `/run/cc-notify`. The
-launcher mounts a new temporary directory there for each session, and it
-checks that directory every half second. For each file it runs
-`notify_host`, then deletes the file.
-
-`notify_host` runs `cc-notify.mjs` when the Mac has it on the `PATH`, and does
-nothing otherwise. `cc-notify.mjs` is a personal script, not part of this
-kit, so you probably do not have it. Without a notifier, you get no
-notification and no warning. To set one up:
-
-1. Install a notifier on the Mac, for example `brew install terminal-notifier`.
-2. Redefine `notify_host` in [`docker/cc.local`](#dockercclocal) to call it.
-   The example below does this.
-3. Restart `docker/cc`.
-4. Wait for Claude to finish a turn. A notification appears on the Mac.
-
-The launcher runs `notify_host` this way:
-
-- The event's JSON arrives on stdin.
-- It runs in the session's directory. A directory outside the repo becomes
-  the repo root.
-- It has the launcher's environment, so `$TMUX_PANE` names your pane.
-- Its output goes to `cc-notify.log` in `$TMPDIR`, because Claude owns the
-  terminal. Look there when a notifier fails.
-
-```bash
-notify_host() { terminal-notifier -title Claude -message "Waiting in ${PWD##*/}"; }
-```
-
-The directory and the loop go when the container does. A container started
-without `docker/cc` has no `/run/cc-notify`, so the hooks drop the event.
-If an admin at your company pushes managed settings to Claude, those
-replace the image's file, and nothing is forwarded.
-
-Your Mac's own hooks may call `cc-notify.mjs` by name too. The base image
-installs a stand-in at `/usr/local/bin/cc-notify.mjs`, which reads its input
-and does nothing. The `PATH` in
-[`example/docker/Dockerfile`](example/docker/Dockerfile) puts `~/bin` last,
-after `/usr/local/bin`. So the stand-in wins over a real `cc-notify.mjs` in
-`~/bin`, and those hooks neither fail nor notify twice. A repo's
-`docker/Dockerfile` that sets its own `PATH` has to keep that order.
-
 ## GitHub operations
 
 Everything GitHub does inside the container goes over HTTPS with your Mac's
@@ -769,8 +722,8 @@ way. Its own `hooks` and `config` then mount read-only. For a clone inside a
 writable sibling, add its absolute path.
 
 During the session, the launcher searches again about every 5 seconds. It
-moves each one it finds aside, to its name plus `.cc-blocked`, and tells
-`notify_host`. When the session ends, it names each one it moved.
+moves each one it finds aside, to its name plus `.cc-blocked`. When the
+session ends, it names each one it moved.
 
 A worktree that `git worktree add` makes inside passes, with two conditions.
 Its `commondir` must name the main clone's `.git`. Its `config.worktree`
@@ -929,22 +882,17 @@ relative path resolves against the repo's `docker/` directory.
 This file stays bash. A helper,
 [`kit/cc-local.bash`](kit/cc-local.bash), sources it once per session on the
 Mac, before the container starts. The helper then reports to the launcher what
-the file set. It keeps running for the session, and runs the file's
-`notify_host` for each event. So `notify_host` sees the functions and
-variables the file defines.
+the file set.
 
 The helper sources the file inside a function. So `declare` and `typeset`
-need `-g` to set a variable that the launcher or `notify_host` reads
-afterwards. `$@` holds the arguments that go to Claude or bash. Use the file
-for five things:
+need `-g` to set a variable that the launcher reads afterwards. `$@` holds
+the arguments that go to Claude or bash. Use the file for four things:
 
 - Export a value that a variable in `compose.local.yaml` copies. List the
   variable name with no value under `environment:`, and Compose copies it from
   the launcher's shell.
 - Append commands to `local_setup`. They run inside the container, after
   the repo's `start_commands` and before Claude starts.
-- Redefine `notify_host`, the command that turns an event inside into a
-  notification on the Mac. See [Notifications](#notifications).
 - Name in `skip_marketplaces` each folder marketplace to keep out of this
   repo's container, such as one that belongs to another client. Use the name
   `/plugin` shows. See [Folder marketplaces](#folder-marketplaces).
@@ -1090,7 +1038,7 @@ The repo has these parts:
 | Path         | What it holds                                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------------------------- |
 | `Dockerfile` | the base image                                                                                                    |
-| `image/`     | the files the base image installs: the global `mise.toml`, the notification hook, `add-user` and `release-before` |
+| `image/`     | the files the base image installs: the global `mise.toml`, `add-user` and `release-before`                        |
 | `kit/`       | the launcher and the kit's `compose.yaml`, shipped at `/opt/kit`. A uv project, listed below                      |
 | `stub/cc`    | the `docker/cc` each repo copies. The image ships it at `/opt/kit/stub/cc`                                        |
 | `example/`   | a repo layer in miniature, which the smoke test builds                                                            |
@@ -1102,7 +1050,7 @@ The repo has these parts:
 | Path                                     | What it holds                                                                                         |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `cc`                                     | the bash entry point the stub runs. It checks for uv, syncs the kit's `.venv`, then runs the launcher |
-| `cc-local.bash`                          | the helper that sources `docker/cc.local` and runs its `notify_host`                                  |
+| `cc-local.bash`                          | the helper that sources `docker/cc.local` and reports what it set                                     |
 | `compose.yaml`                           | the container's service, mounts and limits                                                            |
 | `compose.guard.yaml`                     | the read-only `.git/hooks` and `.git/config`, stacked on `compose.yaml` while the launcher guards git |
 | `pyproject.toml`, `uv.lock`              | the uv project. The launcher uses only the standard library, and the dev group holds the checks       |
@@ -1113,7 +1061,7 @@ The repo has these parts:
 | `src/launcher/execute.py`                | the executor. It does each side effect the `RunPlan` names, then runs `docker compose`                |
 | `src/launcher/settings.py`               | `docker/kit.toml` and its checks, and the `kit.toml` it prints for a v1 repo                          |
 | `src/launcher/local.py`                  | `docker/cc.local`, through `cc-local.bash`                                                            |
-| `src/launcher/watcher.py`                | the session's watcher on the Mac: notifications, searches, and the flags at the end                   |
+| `src/launcher/watcher.py`                | the session's watcher on the Mac: searches, and the flags at the end                                  |
 | `src/launcher/mounts.py`                 | the Mac's Claude and git config, and the folders above each read-only mount                           |
 | `src/launcher/gitdirs.py`, `pointers.py` | the files that lead git to a clone's hooks and config, and the search for new ones                    |
 | `src/launcher/hooks.py`, `configs.py`    | the `core.hooksPath` folder, and what the repo's config names                                         |
