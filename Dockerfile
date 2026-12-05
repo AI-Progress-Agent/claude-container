@@ -12,7 +12,7 @@
 # path, and nothing waits for a home directory.
 #
 # Dependabot moves the digest when Debian publishes a new image.
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 # git, gh and ripgrep are what Claude reaches for. poppler-utils gives it
 # pdftotext and pdftoppm, so it can read a PDF as text or page images. jq and perl run the host's
